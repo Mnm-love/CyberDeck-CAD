@@ -1,1 +1,80 @@
-<!doctype html><html><head><meta charset=utf-8><title>CyberDeck CAD — 3D STL Viewer</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;display:flex;flex-direction:column;height:100vh;user-select:none}header{padding:8px 14px;background:#1e293b;border-bottom:1px solid #334155;display:flex;gap:8px;align-items:center}header strong{color:#22d3ee;font-size:16px;margin-right:8px}button{background:#334155;color:#f8fafc;border:1px solid #475569;padding:6px 11px;border-radius:6px;cursor:pointer;font-size:12px}button.primary{background:#0891b2;border-color:#22d3ee;font-weight:600}canvas{flex:1;display:block;width:100%;height:100%;cursor:grab}#status{margin-left:auto;font-size:12px;color:#94a3b8}</style></head><body><header><strong>CyberDeck CAD</strong><button id=openBtn class=primary>Open .stl</button><button id=wireBtn>Wireframe: OFF</button><button id=resetBtn>Reset View</button><span id=status>Click Open .stl to load your Cyber-Deck 3D model</span></header><canvas id=c></canvas><script>const cv=document.getElementById('c'),ctx=cv.getContext('2d'),st=document.getElementById('status');let tris=[],yaw=0.65,pitch=0.45,zoom=1,wire=false,drag=false,lx=0,ly=0;function resize(){cv.width=cv.clientWidth;cv.height=cv.clientHeight;draw();}onresize=resize;function parseSTL(buf){const dv=new DataView(buf),binN=buf.byteLength>=84?dv.getUint32(80,true):0;const isBin=buf.byteLength>=84&&(binN>0&&84+binN*50<=buf.byteLength);const out=[];let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,minZ=1e9,maxZ=-1e9;const pushPt=(t,x,y,z)=>{t.push([x,y,z]);if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;};if(isBin){for(let i=0;i<binN;i++){const o=84+i*50,t=[];for(let v=0;v<3;v++){const b=o+12+v*12;pushPt(t,dv.getFloat32(b,true),dv.getFloat32(b+4,true),dv.getFloat32(b+8,true));}out.push(t);}}else{const txt=new TextDecoder().decode(buf),re=/vertex\s+([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)\s+([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)\s+([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)/g;let m,cur=[];while((m=re.exec(txt))!==null){pushPt(cur,parseFloat(m[1]),parseFloat(m[2]),parseFloat(m[3]));if(cur.length===3){out.push(cur);cur=[];}}}const cx=(minX+maxX)/2,cy=(minY+maxY)/2,cz=(minZ+maxZ)/2,sc=Math.max(maxX-minX,maxY-minY,maxZ-minZ)||1;for(const t of out)for(const p of t){p[0]=(p[0]-cx)/sc;p[1]=(p[1]-cy)/sc;p[2]=(p[2]-cz)/sc;}return out;}function rot(p){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);const x1=p[0]*cy-p[1]*sy,y1=p[0]*sy+p[1]*cy,z1=p[2];const y2=y1*cp-z1*sp,z2=y1*sp+z1*cp;return[x1,y2,z2];}function draw(){ctx.fillStyle='#0b1120';ctx.fillRect(0,0,cv.width,cv.height);const W=cv.width,H=cv.height,S=Math.min(W,H)*0.72*zoom;if(!tris.length){ctx.fillStyle='#64748b';ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillText('Click Open .stl above to view your 3D Cyber-Deck',W/2,H/2);return;}const proj=[];for(const t of tris){const a=rot(t[0]),b=rot(t[1]),c=rot(t[2]);const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const nl=Math.hypot(nx,ny,nz)||1;const shade=Math.max(0.18,Math.abs((nx*0.4-ny*0.5+nz*0.75)/nl));proj.push({a,b,c,z:(a[2]+b[2]+c[2])/3,shade});}proj.sort((p,q)=>p.z-q.z);for(const f of proj){ctx.beginPath();ctx.moveTo(W/2+f.a[0]*S,H/2-f.a[1]*S);ctx.lineTo(W/2+f.b[0]*S,H/2-f.b[1]*S);ctx.lineTo(W/2+f.c[0]*S,H/2-f.c[1]*S);ctx.closePath();if(!wire){const g=Math.round(185*f.shade+35),bl=Math.round(220*f.shade+35);ctx.fillStyle='rgb(18,'+g+','+bl+')';ctx.fill();ctx.strokeStyle='rgba(34,211,238,0.18)';ctx.lineWidth=0.6;ctx.stroke();}else{ctx.strokeStyle='#22d3ee';ctx.lineWidth=1;ctx.stroke();}}}cv.onmousedown=e=>{drag=true;lx=e.clientX;ly=e.clientY;cv.style.cursor='grabbing';};onmouseup=()=>{drag=false;cv.style.cursor='grab';};onmousemove=e=>{if(!drag)return;yaw+=(e.clientX-lx)*0.01;pitch+=(e.clientY-ly)*0.01;lx=e.clientX;ly=e.clientY;draw();};cv.onwheel=e=>{e.preventDefault();zoom=Math.max(0.25,Math.min(5,zoom*(e.deltaY<0?1.12:0.9)));draw();};document.getElementById('openBtn').onclick=()=>{const i=document.createElement('input');i.type='file';i.onchange=()=>{const f=i.files[0];if(!f)return;f.arrayBuffer().then(b=>{tris=parseSTL(b);st.textContent='Loaded '+f.name+' ('+tris.length+' triangles) — drag to rotate, scroll to zoom';draw();});};i.click();};document.getElementById('wireBtn').onclick=e=>{wire=!wire;e.target.textContent=wire?'Wireframe: ON':'Wireframe: OFF';draw();};document.getElementById('resetBtn').onclick=()=>{yaw=0.65;pitch=0.45;zoom=1;draw();};Promise.all(['cyberdeck.stl','Cyberdeck stl.stl'].map(fn=>fetch(fn).then(r=>r.ok?r.arrayBuffer().then(b=>({fn,b})):null).catch(()=>null))).then(res=>{const hit=res.find(Boolean);if(hit){tris=parseSTL(hit.b);st.textContent='Loaded '+hit.fn+' ('+tris.length+' triangles) — drag to rotate, scroll to zoom';draw();}});resize();</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CyberDeck CAD - 3D STL Simulator</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,sans-serif;background:#07111f;color:#dff7ff;overflow:hidden}
+    header{height:64px;padding:9px 14px;background:#0c1828;border-bottom:1px solid #263b55;display:flex;align-items:center;gap:8px}
+    .brand{min-width:220px}.brand strong{display:block;color:#22d3ee}.brand small{color:#7f9ab3}
+    button{border:1px solid #35506d;border-radius:7px;padding:8px 11px;background:#172840;color:#edfaff;cursor:pointer}button:hover{border-color:#22d3ee}button.primary{background:#087e98;border-color:#22d3ee;font-weight:700}button.active{background:#174c61;border-color:#22d3ee;color:#aaf5ff}
+    #status{margin-left:auto;max-width:380px;color:#91abc2;font-size:12px;text-align:right}
+    #stage{position:relative;height:calc(100vh - 64px)}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas.dragging{cursor:grabbing}
+    .instructions{position:absolute;left:14px;bottom:14px;border:1px solid rgba(34,211,238,.22);border-radius:8px;background:rgba(7,17,31,.78);padding:8px 10px;color:#98afc3;font-size:11px;pointer-events:none}
+    @media(max-width:700px){header{height:auto;min-height:64px;flex-wrap:wrap}.brand{width:100%;min-width:0}button{flex:1}#status{order:5;width:100%;max-width:none;text-align:left}#stage{height:calc(100vh - 112px)}}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><strong>CYBERDECK CAD</strong><small>3D STL SIMULATOR</small></div>
+    <button id="openBtn" class="primary">Open STL</button><button id="demoBtn">Load Demo</button><button id="wireBtn">Wireframe</button><button id="rotateBtn" class="active">Auto-Rotate</button><button id="resetBtn">Reset</button>
+    <span id="status">Demo model ready - drag to rotate</span>
+  </header>
+  <main id="stage"><canvas id="c" aria-label="Interactive 3D model viewer"></canvas><div class="instructions">Drag to rotate - Scroll or pinch to zoom - Load binary or ASCII STL</div></main>
+  <script>
+    const cv=document.getElementById('c'),ctx=cv.getContext('2d'),st=document.getElementById('status');
+    let tris=[],yaw=.72,pitch=.48,zoom=1,wire=false,autoRotate=true,dragging=false,lx=0,ly=0,frame=0;
+    function resize(){cv.width=cv.clientWidth*devicePixelRatio;cv.height=cv.clientHeight*devicePixelRatio;draw();}
+    onresize=resize;
+    function box(x0,y0,z0,x1,y1,z1,out){
+      const p=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
+      [[0,2,1],[0,3,2],[4,5,6],[4,6,7],[0,1,5],[0,5,4],[3,7,6],[3,6,2],[0,4,7],[0,7,3],[1,2,6],[1,6,5]].forEach(f=>out.push([p[f[0]],p[f[1]],p[f[2]]]));
+    }
+    function normalize(out){
+      let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,minZ=Infinity,maxZ=-Infinity;
+      out.forEach(t=>t.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);minZ=Math.min(minZ,p[2]);maxZ=Math.max(maxZ,p[2]);}));
+      const cx=(minX+maxX)/2,cy=(minY+maxY)/2,cz=(minZ+maxZ)/2,s=Math.max(maxX-minX,maxY-minY,maxZ-minZ)||1;
+      out.forEach(t=>t.forEach(p=>{p[0]=(p[0]-cx)/s*1.25;p[1]=(p[1]-cy)/s*1.25;p[2]=(p[2]-cz)/s*1.25;}));
+    }
+    function makeDemo(){
+      const out=[];
+      box(-1,-.62,-.34,1,.62,.34,out);box(-.73,-.43,-.38,.73,-.32,.38,out);box(-.58,.38,-.30,.58,.48,.30,out);
+      for(let i=-3;i<=3;i++)box(i*.13-.035,-.31,.36,i*.13+.035,.31,.42,out);
+      for(let i=-2;i<=2;i++)box(-.82+i*.18,-.68,-.12,-.72+i*.18,-.62,.12,out);
+      for(let i=0;i<14;i++){const a=i*Math.PI*2/14,x=Math.cos(a)*1.02,y=Math.sin(a)*.72;box(x-.035,y-.035,-.12,x+.035,y+.035,.12,out);}
+      normalize(out);tris=out;st.textContent='Demo model loaded ('+out.length+' triangles)';
+    }
+    function parseSTL(buf){
+      const dv=new DataView(buf),n=buf.byteLength>=84?dv.getUint32(80,true):0,bin=buf.byteLength>=84&&n>0&&84+n*50<=buf.byteLength,out=[];
+      if(bin){for(let i=0;i<n;i++){const o=84+i*50,t=[];for(let v=0;v<3;v++){const b=o+12+v*12;t.push([dv.getFloat32(b,true),dv.getFloat32(b+4,true),dv.getFloat32(b+8,true)]);}out.push(t);}}
+      else{const re=/vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/g,txt=new TextDecoder().decode(buf);let m,cur=[];while((m=re.exec(txt))!==null){cur.push([parseFloat(m[1]),parseFloat(m[2]),parseFloat(m[3])]);if(cur.length===3){out.push(cur);cur=[];}}}
+      if(!out.length)throw new Error('No triangles found');normalize(out);return out;
+    }
+    function rot(p){const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),x=p[0]*cy-p[1]*sy,y=p[0]*sy+p[1]*cy;return[x,y*cp-p[2]*sp,y*sp+p[2]*cp];}
+    function draw(time=0){
+      if(autoRotate&&!dragging&&frame)yaw+=Math.min(32,time-frame)*.00018;frame=time;
+      const W=cv.width,H=cv.height,w=W/devicePixelRatio,h=H/devicePixelRatio;
+      ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);ctx.fillStyle='#07111f';ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle='rgba(70,125,158,.13)';ctx.lineWidth=1;
+      for(let i=-5;i<=5;i++){const v=i*Math.min(w,h)*.08;ctx.beginPath();ctx.moveTo(w/2+v,0);ctx.lineTo(w/2+v,h);ctx.stroke();ctx.beginPath();ctx.moveTo(0,h/2+v);ctx.lineTo(w,h/2+v);ctx.stroke();}
+      const S=Math.min(w,h)*.66*zoom,faces=[];
+      for(const t of tris){const a=rot(t[0]),b=rot(t[1]),c=rot(t[2]),ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,nl=Math.hypot(nx,ny,nz)||1,shade=Math.max(.18,Math.min(1,Math.abs(nx/nl*.45-ny/nl*.35+nz/nl*.65)));faces.push({a,b,c,z:(a[2]+b[2]+c[2])/3,shade});}
+      faces.sort((a,b)=>a.z-b.z);ctx.lineJoin='round';
+      for(const f of faces){ctx.beginPath();ctx.moveTo(w/2+f.a[0]*S,h/2-f.a[1]*S);ctx.lineTo(w/2+f.b[0]*S,h/2-f.b[1]*S);ctx.lineTo(w/2+f.c[0]*S,h/2-f.c[1]*S);ctx.closePath();if(wire){ctx.strokeStyle='#22d3ee';ctx.lineWidth=.75;ctx.stroke();}else{const g=Math.round(38+f.shade*100),b=Math.round(70+f.shade*145);ctx.fillStyle=`rgb(${g*.65},${g},${b})`;ctx.fill();ctx.strokeStyle='rgba(34,211,238,.16)';ctx.lineWidth=.5;ctx.stroke();}}
+      if(autoRotate&&!dragging)requestAnimationFrame(draw);
+    }
+    cv.addEventListener('pointerdown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;cv.classList.add('dragging');cv.setPointerCapture(e.pointerId)});
+    cv.addEventListener('pointermove',e=>{if(!dragging)return;yaw+=(e.clientX-lx)*.012;pitch=Math.max(-1.45,Math.min(1.45,pitch+(e.clientY-ly)*.012));lx=e.clientX;ly=e.clientY;draw()});
+    cv.addEventListener('pointerup',()=>{dragging=false;cv.classList.remove('dragging')});
+    cv.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.25,Math.min(5,zoom*(e.deltaY<0?1.12:.9)));draw()},{passive:false});
+    document.getElementById('openBtn').onclick=()=>{const i=document.createElement('input');i.type='file';i.accept='.stl';i.onchange=()=>{const f=i.files[0];if(!f)return;f.arrayBuffer().then(b=>{try{tris=parseSTL(b);st.textContent=`Loaded ${f.name} (${tris.length} triangles)`;draw()}catch(e){st.textContent='Could not read this STL file'}})};i.click()};
+    document.getElementById('demoBtn').onclick=()=>{makeDemo();draw()};
+    document.getElementById('wireBtn').onclick=e=>{wire=!wire;e.target.classList.toggle('active',wire);draw()};
+    document.getElementById('rotateBtn').onclick=e=>{autoRotate=!autoRotate;e.target.classList.toggle('active',autoRotate);if(autoRotate)requestAnimationFrame(draw)};
+    document.getElementById('resetBtn').onclick=()=>{yaw=.72;pitch=.48;zoom=1;draw()};
+    makeDemo();resize();
+  </script>
+</body>
+</html>

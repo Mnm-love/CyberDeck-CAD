@@ -1,2 +1,8 @@
 # CyberDeck-CAD
-Zero-dependency browser-based 3D STL CAD viewer built with HTML5 Canvas and JavaScript to load, orbit, zoom, and inspect binary and ASCII 3D enclosure meshes.
+Browser-based 3D STL CAD simulator for viewing binary or ASCII mesh files.
+
+## Try it
+
+Open **[https://mnm-love.github.io/CyberDeck-CAD/](https://mnm-love.github.io/CyberDeck-CAD/)**.
+
+The simulator starts with a demo CyberDeck model and supports drag/touch rotation, scroll/pinch zoom, auto-rotation, wireframe mode, STL uploads, and reset view.
